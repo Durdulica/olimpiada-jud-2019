@@ -11,7 +11,9 @@ namespace olimpiada_jud_2019
         List<Utilizator> utilizatori;
         List<Carte> carti;
         List<Imprumut> imprumuturi;
+        List<Imprumut> impUser;
         Utilizator utilizator;
+        int cartiImp = 0;
         private bool seReincarca = false;
 
         public MeniuFreeBook(Utilizator utilizator, List<Utilizator> utilizatori, List<Carte> carti, List<Imprumut> imprumuturi)
@@ -22,7 +24,11 @@ namespace olimpiada_jud_2019
             this.carti = carti;
             this.imprumuturi = imprumuturi;
             this.utilizator = utilizator;
+            impUser = imprumuturi.Where(x => x.email == utilizator.email).ToList();
+        }
 
+        private void MeniuFreeBook_Load(object sender, EventArgs e)
+        {
             lblEmail.Text = "Email utilizator: " + utilizator.email;
             IncarcaColoaneImprumutate();
             IncarcaColoaneDisponibile();
@@ -45,17 +51,30 @@ namespace olimpiada_jud_2019
             dgvImprumut.Columns["titlu"].FillWeight = 300;
             foreach(DataGridViewColumn col in dgvImprumut.Columns)
             {
-                col.SortMode = DataGridViewColumnSortMode.NotSortable;
+                col.ReadOnly = true;
             }
         }
 
         public void IncarcaColoaneDisponibile()
         {
             dgvDisponibile.Columns.Clear();
-            dgvDisponibile.Columns.Add("titlu", "Titlu");
-            dgvDisponibile.Columns.Add("autor", "Autor");
-            dgvDisponibile.Columns.Add("gen", "Gen");
-            dgvDisponibile.Columns.Add("imprumuta", "Imprumuta carte");
+            int aux = dgvDisponibile.Columns.Add("titlu", "Titlu");
+            dgvDisponibile.Columns[aux].Width = 200;
+            aux = dgvDisponibile.Columns.Add("autor", "Autor");
+            dgvDisponibile.Columns[aux].Width = 230;
+            aux = dgvDisponibile.Columns.Add("gen", "Gen");
+            dgvDisponibile.Columns[aux].Width = 200;
+
+            DataGridViewButtonColumn col = new DataGridViewButtonColumn();
+            col.HeaderText = "Imprumuta carte";
+            col.Name = "button";
+            col.FlatStyle = FlatStyle.Popup;
+            dgvDisponibile.Columns.Add(col);
+
+            foreach (DataGridViewColumn c in dgvDisponibile.Columns)
+            {
+                c.ReadOnly = true;
+            }
         }
 
         public void IncarcaColoaneStatistici()
@@ -67,25 +86,31 @@ namespace olimpiada_jud_2019
         {
             seReincarca = true;
             dgvImprumut.Rows.Clear();
-            List<Imprumut> impUser = imprumuturi.Where(x => x.email == utilizator.email).ToList();
             int rand = 0;
-
+            cartiImp = 0;
+            impUser = imprumuturi.Where(x => x.email == utilizator.email).ToList();
             foreach (Imprumut imp in impUser)
             {
-                Carte carte = carti.FirstOrDefault(x => Guid.Equals(x.id_carte, imp.id_carte));
-                rand = dgvImprumut.Rows.Add(rand + 1, carte.titlu, carte.autor, 
-                    imp.data_imprumut, imp.data_imprumut + 30);
+                DateTime dataImp = DateTime.Parse(imp.data_imprumut).AddDays(30);
 
-                if(imp.data_imprumut + 30 == "")//???
+                Carte carte = carti.FirstOrDefault(x => Guid.Equals(x.id_carte, imp.id_carte));
+                rand = dgvImprumut.Rows.Add(rand + 1, carte.titlu, carte.autor, imp.data_imprumut, dataImp.ToString("MM/dd/yyyy"));
+                
+                if(DateTime.Compare(dataImp, DateTime.Today) <= 0)
                 {
                     dgvImprumut.Rows[rand].DefaultCellStyle.BackColor = Color.Red;
                 }
                 else
                 {
+                    cartiImp++;
                     dgvImprumut.Rows[rand].DefaultCellStyle.BackColor = Color.Green;
                 }
             }
 
+            lblImprumuturi.Text = "Disponibilitate imprumuturi: " + cartiImp + "/3";
+            prgImprumuturi.Maximum = 3;
+            prgImprumuturi.Minimum = 0;
+            prgImprumuturi.Value = cartiImp;
             seReincarca = false;
         }
 
@@ -93,7 +118,7 @@ namespace olimpiada_jud_2019
         {
             seReincarca = true;
             dgvDisponibile.Rows.Clear();
-            List<Carte> car = carti.Where(x => imprumuturi.FirstOrDefault(i => i.id_carte == x.id_carte) == null).ToList();
+            List<Carte> car = carti.Where(x => impUser.FirstOrDefault(i => i.id_carte == x.id_carte) == null).ToList();
             
             foreach (Carte c in car) 
             {
@@ -109,6 +134,8 @@ namespace olimpiada_jud_2019
 
             seReincarca = false;
         }
+
+
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if(keyData == Keys.Escape)
@@ -128,9 +155,54 @@ namespace olimpiada_jud_2019
             }
         }
 
-        private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        private void tabImprumutate_Enter(object sender, EventArgs e)
         {
+            if (!seReincarca)
+            {
+                ReincarcaTablelImprumutate();
+            }
+        }
 
+        private void dgvDisponibile_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+            var senderGrid = (DataGridView)sender;
+
+            if (senderGrid.Columns[e.ColumnIndex] is DataGridViewButtonColumn && e.RowIndex >= 0)
+            {
+                if(cartiImp >= 3)
+                {
+                    MessageBox.Show("Puteti imprumuta maxim 3 carti!", "Atentionare!", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (senderGrid.Rows[e.RowIndex].Cells[e.ColumnIndex].Style.BackColor == Color.Green)
+                {
+                    MessageBox.Show("Ati imprumutat deja aceasta carte!", "Atentionare!", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+
+                senderGrid.Rows[e.RowIndex].Cells[e.ColumnIndex].Style.BackColor = Color.Green;
+                imprumuturi.Add(new Imprumut(imprumuturi.Count, carti
+                    .First(x => x.titlu == senderGrid.Rows[e.RowIndex].Cells[0].Value.ToString()).id_carte,
+                    utilizator.email, DateTime.Now.ToString("MM/dd/yyyy")));
+                MessageBox.Show("Carte imprumutata cu succes!", "Confirmare", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                cartiImp++;
+            }
+        }
+
+        public void dgvImprumut_CellDoubleClick(object sender, DataGridViewCellEventArgs e) 
+        {
+            var senderGrid = (DataGridView)sender;
+
+            if (e.RowIndex >= 0 && senderGrid.Rows[e.RowIndex].DefaultCellStyle.BackColor == Color.Green)
+            {
+                AfiseazaCarte afiseaza = new AfiseazaCarte(carti
+                        .First(x => x.titlu == senderGrid.Rows[e.RowIndex].Cells[1].Value.ToString()).id_carte);
+                Hide();
+                afiseaza.Show();
+            }
+            else if(e.RowIndex >= 0 && senderGrid.Rows[e.RowIndex].DefaultCellStyle.BackColor == Color.Red)
+            {
+                MessageBox.Show("Perioada imprumutului expirata!", "Avertizare", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
     }
 }
